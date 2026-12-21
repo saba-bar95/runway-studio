@@ -17,7 +17,7 @@ Model runway, burn rate, hiring plans, bridge rounds, FX currencies (`USD` / `EU
 - **Framework:** Next.js 15 (App Router), React 19, TypeScript
 - **Data & State:** TanStack Query v5, Zustand v5, Zod
 - **Grid & Visualization:** TanStack Table v8, TanStack Virtual v3, Recharts, Tailwind CSS v4
-- **Real-Time & Persistence:** Server-Sent Events (`/api/stream`), local JSON persistence (`.data/runway-studio.json`, zero-config locally with in-memory fallback on read-only serverless hosts)
+- **Real-Time & Persistence:** Neon Postgres + Drizzle ORM (`@neondatabase/serverless`) in production with automatic zero-config JSON fallback locally (`.data/runway-studio.json`), plus Server-Sent Events (`/api/stream`)
 - **Testing & CI:** Vitest, Playwright, GitHub Actions
 
 ## Getting Started
