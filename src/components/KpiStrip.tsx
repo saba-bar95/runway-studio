@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  formatCurrency,
-  formatRunway,
-} from "@/lib/finance";
+import { formatCurrency, formatRunway } from "@/lib/finance";
 import type { CurrencyCode, ScenarioSummary } from "@/types/scenario";
 
 interface KpiStripProps {
@@ -44,10 +41,10 @@ export function KpiStrip({
       {/* Runway */}
       <div
         data-testid="kpi-runway"
-        className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-[0_1px_2px_rgba(22,20,16,0.04)]"
+        className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4"
       >
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.07em] text-[var(--muted)]">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
             Cash Runway
           </span>
           <span
@@ -81,9 +78,9 @@ export function KpiStrip({
       {/* Ending Cash */}
       <div
         data-testid="kpi-ending-cash"
-        className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-[0_1px_2px_rgba(22,20,16,0.04)]"
+        className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4"
       >
-        <span className="font-mono text-[11px] font-medium uppercase tracking-[0.07em] text-[var(--muted)]">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
           Ending Cash ({horizonMonths}m)
         </span>
         <p
@@ -103,7 +100,8 @@ export function KpiStrip({
               }
             >
               {cashDelta >= 0 ? "+" : ""}
-              {formatCurrency(cashDelta, currency, true)} vs {compareName.split(" ")[0]}
+              {formatCurrency(cashDelta, currency, true)} vs{" "}
+              {compareName.split(" ")[0]}
             </span>
           ) : (
             `Gross margin ${summary.endingGrossMarginPct.toFixed(0)}%`
@@ -114,9 +112,9 @@ export function KpiStrip({
       {/* Ending ARR */}
       <div
         data-testid="kpi-ending-arr"
-        className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-[0_1px_2px_rgba(22,20,16,0.04)]"
+        className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4"
       >
-        <span className="font-mono text-[11px] font-medium uppercase tracking-[0.07em] text-[var(--muted)]">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
           Run-Rate ARR ({horizonMonths}m)
         </span>
         <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-[var(--ink)] tabular">
@@ -132,7 +130,8 @@ export function KpiStrip({
               }
             >
               {arrDelta >= 0 ? "+" : ""}
-              {formatCurrency(arrDelta, currency, true)} vs {compareName.split(" ")[0]}
+              {formatCurrency(arrDelta, currency, true)} vs{" "}
+              {compareName.split(" ")[0]}
             </span>
           ) : (
             `${formatCurrency(summary.totalRevenue, currency, true)} cum. rev`
@@ -143,15 +142,13 @@ export function KpiStrip({
       {/* Break-even Month */}
       <div
         data-testid="kpi-breakeven"
-        className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-[0_1px_2px_rgba(22,20,16,0.04)]"
+        className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4"
       >
-        <span className="font-mono text-[11px] font-medium uppercase tracking-[0.07em] text-[var(--muted)]">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
           Operating Break-Even
         </span>
         <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-[var(--ink)] tabular">
-          {summary.breakEvenMonth
-            ? `Mo ${summary.breakEvenMonth}`
-            : "Beyond"}
+          {summary.breakEvenMonth ? `Mo ${summary.breakEvenMonth}` : "Beyond"}
         </p>
         <p className="mt-1 text-xs text-[var(--muted)]">
           {summary.breakEvenMonthLabel
@@ -163,15 +160,15 @@ export function KpiStrip({
       {/* Peak Burn / Burn Multiple */}
       <div
         data-testid="kpi-burn"
-        className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-[0_1px_2px_rgba(22,20,16,0.04)]"
+        className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4"
       >
-        <span className="font-mono text-[11px] font-medium uppercase tracking-[0.07em] text-[var(--muted)]">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
           Peak Monthly Burn
         </span>
         <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-[var(--ink)] tabular">
           {summary.peakMonthlyBurn > 0
             ? formatCurrency(summary.peakMonthlyBurn, currency, true)
-            : "$0"}
+            : formatCurrency(0, currency)}
         </p>
         <p className="mt-1 font-mono text-[11px] text-[var(--muted)] tabular">
           {summary.burnMultiple !== null

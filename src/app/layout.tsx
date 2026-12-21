@@ -3,9 +3,9 @@ import { Providers } from "@/components/Providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Runway Studio — Interactive Cash-Flow & Scenario Workspace",
+  title: "Runway Studio — Cash-Flow & Scenario Modeling",
   description:
-    "Model runway, burn rate, hiring plans, and unit-economics scenarios with live charts, virtualized financial ledgers, undo/redo, and real-time sharing.",
+    "Model cash runway, burn rate, hiring plans, and unit-economics scenarios with live charts, virtualized financial ledgers, undo/redo, and shareable boards.",
 };
 
 export default function RootLayout({
@@ -23,11 +23,11 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
         <link
-          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap"
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen font-sans antialiased selection:bg-[#a93718]/15 selection:text-[#161410]">
+      <body className="min-h-screen font-sans antialiased selection:bg-[#0d6e63]/15 selection:text-[#141413]">
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -29,29 +29,29 @@ export function SensitivityMatrix({
   );
 
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5 shadow-[0_1px_2px_rgba(22,20,16,0.04)]">
+    <div className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4">
         <div>
-          <h3 className="font-display text-base font-bold tracking-tight text-[var(--ink)]">
+          <h3 className="font-display text-base font-medium tracking-[-0.01em] text-[var(--ink)]">
             Growth × Churn Runway Sensitivity
           </h3>
           <p className="mt-0.5 text-xs text-[var(--muted)]">
             {readOnly
-              ? `Runway and ${horizonMonths}m ending cash across 25 growth/churn combinations.`
-              : `Click any cell to apply that growth & churn pair to "${scenario.name}" (undoable with Ctrl+Z).`}
+              ? `Runway and ${horizonMonths}m ending cash across 25 growth and churn combinations.`
+              : `Click any cell to apply that growth & churn pair to "${scenario.name}".`}
           </p>
         </div>
-        <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--muted)]">
+        <div className="flex items-center gap-3 text-[11px] text-[var(--muted)]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#1c6b5e]/20 border border-[#1c6b5e]/40" />
+            <span className="h-2.5 w-2.5 rounded-[2px] border border-[#0d6e63]/40 bg-[#0d6e63]/15" />
             Cash-positive
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#b46a0e]/15 border border-[#b46a0e]/40" />
+            <span className="h-2.5 w-2.5 rounded-[2px] border border-[#a16207]/40 bg-[#a16207]/15" />
             12–{horizonMonths} mo
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#a93718]/18 border border-[#a93718]/40" />
+            <span className="h-2.5 w-2.5 rounded-[2px] border border-[#b83a1b]/40 bg-[#b83a1b]/15" />
             &lt;12 mo risk
           </span>
         </div>
@@ -61,15 +61,15 @@ export function SensitivityMatrix({
         <table className="w-full border-collapse text-center font-mono text-xs tabular">
           <thead>
             <tr>
-              <th className="border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-[11px] font-semibold text-[var(--muted)]">
+              <th className="border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left font-sans text-[11px] font-semibold text-[var(--muted)]">
                 Growth ↓ / Churn →
               </th>
               {matrix.churnSteps.map((churn, cIdx) => (
                 <th
                   key={`churn-${cIdx}-${churn}`}
                   className={`border border-[var(--border)] px-3 py-2 text-[11px] font-semibold ${
-                    cIdx === 2
-                      ? "bg-[#161410] text-[#fcfaf5]"
+                    cIdx === matrix.activeChurnIdx
+                      ? "bg-[var(--ink)] text-[var(--surface)]"
                       : "bg-[var(--surface)] text-[var(--ink)]"
                   }`}
                 >
@@ -83,21 +83,23 @@ export function SensitivityMatrix({
               <tr key={`row-${rIdx}`}>
                 <th
                   className={`border border-[var(--border)] px-3 py-2.5 text-left text-[11px] font-semibold ${
-                    rIdx === 2
-                      ? "bg-[#161410] text-[#fcfaf5]"
+                    rIdx === matrix.activeGrowthIdx
+                      ? "bg-[var(--ink)] text-[var(--surface)]"
                       : "bg-[var(--surface)] text-[var(--ink)]"
                   }`}
                 >
                   {matrix.growthSteps[rIdx].toFixed(1)}% MoM
                 </th>
                 {row.map((cell, cIdx) => {
-                  const isCurrent = rIdx === 2 && cIdx === 2;
+                  const isCurrent =
+                    rIdx === matrix.activeGrowthIdx &&
+                    cIdx === matrix.activeChurnIdx;
                   const tone =
                     cell.runwayMonths === null
-                      ? "bg-[#1c6b5e]/12 text-[#124b42] hover:bg-[#1c6b5e]/20"
+                      ? "bg-[#0d6e63]/10 text-[#0a4f47] hover:bg-[#0d6e63]/18"
                       : cell.runwayMonths < 12
-                        ? "bg-[#a93718]/14 text-[#7c240d] hover:bg-[#a93718]/22"
-                        : "bg-[#b46a0e]/10 text-[#6d3e06] hover:bg-[#b46a0e]/18";
+                        ? "bg-[#b83a1b]/12 text-[#862812] hover:bg-[#b83a1b]/20"
+                        : "bg-[#a16207]/10 text-[#6e4204] hover:bg-[#a16207]/18";
 
                   return (
                     <td
@@ -112,7 +114,7 @@ export function SensitivityMatrix({
                         }
                         className={`flex w-full flex-col items-center justify-center px-2.5 py-2.5 transition ${tone} ${
                           isCurrent
-                            ? "ring-2 ring-inset ring-[var(--ink)] font-semibold"
+                            ? "font-semibold ring-2 ring-inset ring-[var(--ink)]"
                             : ""
                         } ${readOnly ? "cursor-default" : "cursor-pointer"}`}
                       >

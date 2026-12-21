@@ -15,6 +15,10 @@ import {
   exportProjectionToCsv,
   formatCurrency,
 } from "@/lib/finance";
+import {
+  parseFinancialNumber,
+  sanitizeNumericDraft,
+} from "@/lib/numberInput";
 import type {
   CurrencyCode,
   MonthOverride,
@@ -63,26 +67,46 @@ function EditableAmountCell({
 }: EditableCellProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const cancelledRef = useRef(false);
+
+  const displayedRounded = Math.round(convertFromUsd(valueUsd, currency));
 
   const startEdit = () => {
     if (readOnly) return;
-    setDraft(String(Math.round(convertFromUsd(valueUsd, currency))));
+    cancelledRef.current = false;
+    setDraft(String(displayedRounded));
     setEditing(true);
   };
 
   const commit = () => {
+    if (cancelledRef.current) {
+      cancelledRef.current = false;
+      setEditing(false);
+      return;
+    }
     setEditing(false);
-    const cleaned = draft.replace(/[^0-9.-]/g, "");
-    if (cleaned === "") {
+
+    if (draft.trim() === "") {
       if (isOverridden) {
         onCommit?.(monthIndex, field, undefined);
       }
       return;
     }
-    const parsed = Number(cleaned);
-    if (!Number.isFinite(parsed) || parsed < 0) return;
+
+    const parsed = parseFinancialNumber(draft, {
+      allowNegative: false,
+      allowDecimal: true,
+      min: 0,
+      max: 100_000_000,
+    });
+    if (parsed === null) return;
+
+    // Skip no-op edits when user clicked in and blurred without changing the displayed value
+    if (!isOverridden && Math.abs(parsed - displayedRounded) < 0.01) {
+      return;
+    }
+
     const usdVal = Math.round(convertToUsd(parsed, currency) * 100) / 100;
-    if (Math.abs(usdVal - valueUsd) < 0.5 && !isOverridden) return;
     onCommit?.(monthIndex, field, usdVal);
   };
 
@@ -92,20 +116,29 @@ function EditableAmountCell({
         autoFocus
         data-testid={`cell-input-${monthIndex}-${field}`}
         type="text"
-        inputMode="numeric"
+        inputMode="decimal"
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) =>
+          setDraft(
+            sanitizeNumericDraft(e.target.value, {
+              allowNegative: false,
+              allowDecimal: true,
+            })
+          )
+        }
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
-            commit();
+            e.currentTarget.blur();
           } else if (e.key === "Escape") {
             e.preventDefault();
-            setEditing(false);
+            cancelledRef.current = true;
+            e.currentTarget.blur();
           }
         }}
-        className="w-full rounded border border-[var(--copper)] bg-white px-1.5 py-0.5 text-right font-mono text-xs text-[var(--ink)] outline-none tabular"
+        className="w-full rounded-[3px] border border-[var(--ink)] bg-white px-1.5 py-0.5 text-right font-mono text-xs text-[var(--ink)] outline-none tabular"
       />
     );
   }
@@ -124,20 +157,20 @@ function EditableAmountCell({
               ? "Manual override active — click to edit"
               : "Click to override this month"
         }
-        className={`relative w-full rounded px-1.5 py-0.5 text-right font-mono text-xs tabular transition ${
+        className={`relative w-full rounded-[3px] px-1.5 py-0.5 text-right font-mono text-xs tabular transition ${
           readOnly
             ? "cursor-default"
-            : "cursor-pointer hover:bg-[#161410]/[0.06] focus:outline-none focus:ring-1 focus:ring-[var(--copper)]"
+            : "cursor-pointer hover:bg-[#141413]/[0.06] focus:outline-none focus:ring-1 focus:ring-[var(--ink)]"
         } ${
           isOverridden
-            ? "bg-[#a93718]/[0.09] font-semibold text-[#8c2a10]"
+            ? "bg-[var(--copper-soft)] font-semibold text-[var(--copper)]"
             : "text-[var(--ink)]"
         }`}
       >
         {isOverridden && (
           <span
             aria-label="Overridden"
-            className="absolute top-0.5 left-0.5 h-1.5 w-1.5 rounded-full bg-[var(--copper)]"
+            className="absolute top-1 left-1 h-1.5 w-1.5 rounded-full bg-[var(--copper)]"
           />
         )}
         {formatCurrency(valueUsd, currency)}
@@ -148,7 +181,7 @@ function EditableAmountCell({
           onClick={() => onCommit?.(monthIndex, field, undefined)}
           title="Reset override"
           aria-label={`Reset ${field} override for month ${monthIndex}`}
-          className="rounded p-0.5 text-[var(--copper)] opacity-70 hover:bg-[#a93718]/10 hover:opacity-100"
+          className="rounded-[3px] p-0.5 text-[var(--copper)] opacity-75 hover:bg-[var(--copper-soft)] hover:opacity-100"
         >
           <RotateCcw className="h-3 w-3" />
         </button>
@@ -169,13 +202,16 @@ export function ProjectionGrid({
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const overrideTotal = useMemo(() => {
-    return Object.values(scenario.overrides).reduce((acc, ov: MonthOverride) => {
-      let c = 0;
-      if (ov.revenue !== undefined) c++;
-      if (ov.payroll !== undefined) c++;
-      if (ov.fixedOpex !== undefined) c++;
-      return acc + c;
-    }, 0);
+    return Object.values(scenario.overrides).reduce(
+      (acc, ov: MonthOverride) => {
+        let c = 0;
+        if (ov.revenue !== undefined) c++;
+        if (ov.payroll !== undefined) c++;
+        if (ov.fixedOpex !== undefined) c++;
+        return acc + c;
+      },
+      0
+    );
   }, [scenario.overrides]);
 
   const filteredRows = useMemo(() => {
@@ -203,9 +239,9 @@ export function ProjectionGrid({
       {
         accessorKey: "label",
         header: "Month",
-        size: 98,
+        size: 102,
         cell: ({ row }) => (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <span className="font-mono text-[11px] text-[var(--muted)] tabular">
               M{String(row.original.monthIndex).padStart(2, "0")}
             </span>
@@ -218,8 +254,14 @@ export function ProjectionGrid({
       {
         accessorKey: "revenue",
         header: () => (
-          <span className="inline-flex items-center gap-1">
-            Revenue {!readOnly && <span className="text-[var(--copper)]">✎</span>}
+          <span
+            className={
+              readOnly
+                ? undefined
+                : "border-b border-dotted border-[var(--border-strong)] pb-0.5"
+            }
+          >
+            Revenue
           </span>
         ),
         size: 132,
@@ -248,8 +290,14 @@ export function ProjectionGrid({
       {
         accessorKey: "payroll",
         header: () => (
-          <span className="inline-flex items-center gap-1">
-            Payroll {!readOnly && <span className="text-[var(--copper)]">✎</span>}
+          <span
+            className={
+              readOnly
+                ? undefined
+                : "border-b border-dotted border-[var(--border-strong)] pb-0.5"
+            }
+          >
+            Payroll
           </span>
         ),
         size: 132,
@@ -268,8 +316,14 @@ export function ProjectionGrid({
       {
         accessorKey: "fixedOpex",
         header: () => (
-          <span className="inline-flex items-center gap-1">
-            Fixed OpEx {!readOnly && <span className="text-[var(--copper)]">✎</span>}
+          <span
+            className={
+              readOnly
+                ? undefined
+                : "border-b border-dotted border-[var(--border-strong)] pb-0.5"
+            }
+          >
+            Fixed OpEx
           </span>
         ),
         size: 132,
@@ -332,7 +386,7 @@ export function ProjectionGrid({
       },
       {
         accessorKey: "eventLabels",
-        header: "Planned Events",
+        header: "Events",
         size: 180,
         cell: ({ row }) =>
           row.original.eventLabels.length > 0 ? (
@@ -340,7 +394,7 @@ export function ProjectionGrid({
               {row.original.eventLabels.map((lbl, idx) => (
                 <span
                   key={`${row.original.monthIndex}-${idx}`}
-                  className="inline-block max-w-[165px] truncate rounded bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink)] border border-[var(--border)]"
+                  className="inline-block max-w-[165px] truncate rounded-[3px] border border-[var(--border)] bg-[var(--paper)] px-1.5 py-0.5 text-[11px] text-[var(--ink)]"
                   title={lbl}
                 >
                   {lbl}
@@ -370,6 +424,7 @@ export function ProjectionGrid({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => 40,
     overscan: 8,
+    initialRect: { width: 1060, height: 460 },
   });
 
   const virtualItems = rowVirtualizer.getVirtualItems();
@@ -392,22 +447,22 @@ export function ProjectionGrid({
   };
 
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-[0_1px_2px_rgba(22,20,16,0.04)]">
+    <div className="rounded-[4px] border border-[var(--border)] bg-[var(--card)]">
       {/* Grid Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
         <div>
-          <h3 className="font-display text-sm font-bold tracking-tight text-[var(--ink)]">
+          <h3 className="font-display text-base font-medium tracking-[-0.01em] text-[var(--ink)]">
             Monthly Cash-Flow Ledger
           </h3>
           <p className="text-xs text-[var(--muted)]">
-            Virtualized TanStack Table · {filteredRows.length} of {rows.length}{" "}
-            months
-            {!readOnly && " · Click Revenue, Payroll, or Fixed OpEx cells to override"}
+            {filteredRows.length} of {rows.length} months
+            {!readOnly &&
+              " · Click underlined columns (Revenue, Payroll, Fixed OpEx) to override"}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-md border border-[var(--border)] bg-[var(--surface)] p-0.5 font-mono text-[11px]">
+          <div className="inline-flex rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs">
             {(
               [
                 ["all", "All"],
@@ -421,7 +476,7 @@ export function ProjectionGrid({
                 key={key}
                 type="button"
                 onClick={() => setFilter(key)}
-                className={`rounded px-2 py-1 transition ${
+                className={`rounded-[3px] px-2 py-1 font-medium transition ${
                   filter === key
                     ? "bg-[var(--ink)] text-[var(--surface)]"
                     : "text-[var(--muted)] hover:text-[var(--ink)]"
@@ -436,7 +491,7 @@ export function ProjectionGrid({
             <button
               type="button"
               onClick={onClearAllOverrides}
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--copper)]/35 bg-[var(--copper-soft)] px-2.5 py-1.5 font-mono text-[11px] font-medium text-[var(--copper)] hover:bg-[var(--copper)]/15"
+              className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--copper)]/35 bg-[var(--copper-soft)] px-2.5 py-1.5 text-xs font-medium text-[var(--copper)] hover:bg-[var(--copper)]/15"
             >
               <RotateCcw className="h-3 w-3" />
               Reset overrides
@@ -446,7 +501,7 @@ export function ProjectionGrid({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[11px] font-medium text-[var(--ink)] hover:border-[var(--border-strong)] hover:bg-[var(--paper)]"
+            className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--border-strong)] hover:bg-[var(--paper)]"
           >
             <Download className="h-3.5 w-3.5" />
             Export CSV
@@ -468,7 +523,7 @@ export function ProjectionGrid({
                   <th
                     key={header.id}
                     style={{ width: header.getSize() }}
-                    className={`px-3 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--muted)] ${
+                    className={`px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--muted)] ${
                       idx >= 1 && idx <= 7 ? "text-right" : "text-left"
                     }`}
                   >
@@ -486,7 +541,10 @@ export function ProjectionGrid({
           <tbody className="divide-y divide-[var(--border)]">
             {paddingTop > 0 && (
               <tr>
-                <td style={{ height: `${paddingTop}px` }} colSpan={columns.length} />
+                <td
+                  style={{ height: `${paddingTop}px` }}
+                  colSpan={columns.length}
+                />
               </tr>
             )}
             {virtualItems.map((virtualRow) => {
@@ -496,7 +554,7 @@ export function ProjectionGrid({
                 <tr
                   key={row.id}
                   className={`h-[40px] transition-colors hover:bg-[var(--surface)] ${
-                    negCash ? "bg-[#a93718]/[0.04]" : ""
+                    negCash ? "bg-[var(--copper-soft)]/50" : ""
                   }`}
                 >
                   {row.getVisibleCells().map((cell) => (

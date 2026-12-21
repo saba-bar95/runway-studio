@@ -1,17 +1,18 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Runway Studio workspace E2E", () => {
-  test("loads hydrated workspace, edits ledger with undo/redo, switches views, and opens share board", async ({
+  test("loads hydrated workspace, validates number inputs, edits ledger with undo/redo, and opens share board", async ({
     page,
   }) => {
     await page.goto("/");
 
-    // Initial SSR-hydrated state renders scenarios and KPI cards
+    // Initial SSR-hydrated state renders scenarios, KPI cards, and ledger rows immediately
     await expect(
-      page.getByRole("link", { name: /runway.*studio/i })
+      page.getByRole("link", { name: /runway studio/i })
     ).toBeVisible();
     await expect(page.getByTestId("kpi-runway")).toBeVisible();
     await expect(page.getByTestId("kpi-ending-cash")).toBeVisible();
+    await expect(page.getByTestId("cell-1-revenue")).toBeVisible();
 
     // Switch currency to GEL and back to USD
     await page.getByTestId("currency-GEL").click();
@@ -24,7 +25,7 @@ test.describe("Runway Studio workspace E2E", () => {
     await expect(page.getByTestId("kpi-ending-cash")).toContainText("(60m)");
     await page.getByTestId("horizon-24").click();
 
-    // Create a temporary custom scenario so we leave seeded scenarios pristine
+    // Create a temporary custom scenario so seeded scenarios stay pristine
     await page.getByTestId("new-scenario-btn").click();
     await page.getByTestId("new-scenario-input").fill("E2E Test Scenario");
     await page.getByTestId("new-scenario-submit").click();
@@ -32,18 +33,49 @@ test.describe("Runway Studio workspace E2E", () => {
       page.getByRole("heading", { name: "E2E Test Scenario" })
     ).toBeVisible();
 
-    // Inline edit Month 2 revenue cell in TanStack Table ledger
+    // Verify direct numeric assumption input can be cleared & typed cleanly without leading-zero trap
+    const mrrInput = page.getByTestId("slider-starting-mrr-input");
+    await mrrInput.click();
+    await mrrInput.fill("");
+    await expect(mrrInput).toHaveValue("");
+    await mrrInput.fill("45000");
+    await mrrInput.press("Enter");
+    await expect(mrrInput).toHaveValue("45,000");
+    await expect(page.getByTestId("cell-1-revenue")).toContainText("$45,000");
+
+    // Verify Planned Event form number inputs clear cleanly without snapping to "0"
+    await page.getByTestId("add-event-toggle").click();
+    await page.getByTestId("event-label-input").fill("QA Automation Lead");
+    const monthInput = page.getByTestId("event-month-input");
+    await monthInput.fill("");
+    await expect(monthInput).toHaveValue("");
+    await monthInput.fill("5");
+    const amtInput = page.getByTestId("event-amount-input");
+    await amtInput.fill("");
+    await expect(amtInput).toHaveValue("");
+    await amtInput.fill("8500");
+    await page.getByTestId("event-submit-btn").click();
+    await expect(
+      page.getByText("QA Automation Lead").first()
+    ).toBeVisible();
+
+    // Verify Escape cancels inline ledger cell edit without committing
     const cellBtn = page.getByTestId("cell-2-revenue");
     const originalText = await cellBtn.textContent();
     await cellBtn.click();
-
     const cellInput = page.getByTestId("cell-input-2-revenue");
-    await cellInput.fill("95000");
-    await cellInput.press("Enter");
+    await cellInput.fill("123456");
+    await cellInput.press("Escape");
+    await expect(page.getByTestId("cell-2-revenue")).toHaveText(
+      originalText ?? ""
+    );
 
+    // Inline edit Month 2 revenue cell and verify Undo / Redo
+    await cellBtn.click();
+    await page.getByTestId("cell-input-2-revenue").fill("95000");
+    await page.getByTestId("cell-input-2-revenue").press("Enter");
     await expect(page.getByTestId("cell-2-revenue")).toContainText("$95,000");
 
-    // Undo restores previous value; Redo brings back $95,000
     await page.getByTestId("undo-btn").click();
     await expect(page.getByTestId("cell-2-revenue")).toHaveText(
       originalText ?? ""
@@ -63,10 +95,10 @@ test.describe("Runway Studio workspace E2E", () => {
     await expect(page.getByTestId("comments-drawer")).toBeVisible();
     await page
       .getByTestId("comment-body-input")
-      .fill("Verified runway sensitivity in Playwright E2E.");
+      .fill("Verified number inputs and sensitivity matrix in E2E.");
     await page.getByTestId("comment-submit-btn").click();
     await expect(
-      page.getByText("Verified runway sensitivity in Playwright E2E.")
+      page.getByText("Verified number inputs and sensitivity matrix in E2E.")
     ).toBeVisible();
     await page.getByRole("button", { name: "Close comments" }).click();
 
@@ -84,8 +116,9 @@ test.describe("Runway Studio workspace E2E", () => {
     ).toBeVisible();
     await sharePage.close();
 
-    // Clean up temporary scenario
+    // Clean up temporary scenario via 2-step delete confirmation
     await page.getByTestId("delete-scenario-btn").click();
+    await page.getByTestId("confirm-delete-scenario-btn").click();
     await expect(
       page.getByRole("heading", { name: "E2E Test Scenario" })
     ).not.toBeVisible();

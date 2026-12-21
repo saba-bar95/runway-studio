@@ -11,8 +11,8 @@ import type {
 } from "@/types/scenario";
 
 /**
- * Subscribes to /api/stream (SSE) and keeps TanStack Query caches
- * synchronized in real time across tabs and shared read-only links.
+ * Subscribes to /api/stream (SSE) with resilient backoff so serverless timeouts
+ * reconnect cleanly without flickering error states.
  */
 export function useRealtimeSync() {
   const queryClient = useQueryClient();
@@ -21,12 +21,18 @@ export function useRealtimeSync() {
   useEffect(() => {
     let source: EventSource | null = null;
     let clientId: string | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let heartbeat: ReturnType<typeof setInterval> | null = null;
+    let closed = false;
+    let consecutiveErrors = 0;
 
     const connect = () => {
+      if (closed) return;
+      source?.close();
       source = new EventSource("/api/stream");
 
       source.onmessage = (msg) => {
+        consecutiveErrors = 0;
         try {
           const event = JSON.parse(msg.data) as RealtimeEvent;
 
@@ -42,12 +48,14 @@ export function useRealtimeSync() {
 
             case "scenario:updated": {
               const incoming = event.scenario;
+              // Skip overwriting if local mutations are currently in flight
+              if (queryClient.isMutating() > 0) break;
               queryClient.setQueryData<Scenario[]>(
                 scenarioKeys.list(),
                 (old) =>
                   old
                     ? old.map((s) =>
-                        s.id === incoming.id && incoming.version >= s.version
+                        s.id === incoming.id && incoming.version > s.version
                           ? incoming
                           : s
                       )
@@ -56,7 +64,7 @@ export function useRealtimeSync() {
               queryClient.setQueryData<Scenario>(
                 scenarioKeys.detail(incoming.id),
                 (old) =>
-                  !old || incoming.version >= old.version ? incoming : old
+                  !old || incoming.version > old.version ? incoming : old
               );
               break;
             }
@@ -102,7 +110,13 @@ export function useRealtimeSync() {
       };
 
       source.onerror = () => {
-        setRealtimeStatus(false, 1);
+        consecutiveErrors += 1;
+        source?.close();
+        if (consecutiveErrors >= 2) {
+          setRealtimeStatus(false, 1);
+        }
+        const delayMs = Math.min(15_000, 1_500 * consecutiveErrors);
+        reconnectTimer = setTimeout(connect, delayMs);
       };
     };
 
@@ -119,6 +133,8 @@ export function useRealtimeSync() {
     }, 25_000);
 
     return () => {
+      closed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
       if (heartbeat) clearInterval(heartbeat);
       source?.close();
     };

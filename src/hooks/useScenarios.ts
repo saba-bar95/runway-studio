@@ -1,10 +1,12 @@
 "use client";
 
+import { useRef } from "react";
 import {
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { scenarioKeys } from "@/lib/queryKeys";
 import type {
   CreateCommentInput,
   CreateScenarioInput,
@@ -12,8 +14,6 @@ import type {
   ScenarioComment,
   UpdateScenarioInput,
 } from "@/types/scenario";
-
-import { scenarioKeys } from "@/lib/queryKeys";
 
 export { scenarioKeys };
 
@@ -68,8 +68,29 @@ export function useCommentsQuery(scenarioId: string) {
   });
 }
 
+export function applyScenarioPatch(
+  s: Scenario,
+  patch: UpdateScenarioInput
+): Scenario {
+  return {
+    ...s,
+    name: patch.name ?? s.name,
+    tag: patch.tag ?? s.tag,
+    description: patch.description ?? s.description,
+    assumptions: patch.assumptions
+      ? { ...s.assumptions, ...patch.assumptions }
+      : s.assumptions,
+    events: patch.events ?? s.events,
+    overrides: patch.overrides ?? s.overrides,
+    updatedAt: new Date().toISOString(),
+    version: s.version + 1,
+  };
+}
+
 export function useUpdateScenarioMutation() {
   const queryClient = useQueryClient();
+  // Monotonic sequence per scenario so out-of-order responses never overwrite newer edits
+  const seqByScenarioRef = useRef<Record<string, number>>({});
 
   return useMutation({
     mutationFn: async ({
@@ -78,6 +99,7 @@ export function useUpdateScenarioMutation() {
     }: {
       id: string;
       patch: UpdateScenarioInput;
+      skipOptimistic?: boolean;
     }): Promise<Scenario> => {
       const res = await fetch(`/api/scenarios/${encodeURIComponent(id)}`, {
         method: "PATCH",
@@ -91,7 +113,10 @@ export function useUpdateScenarioMutation() {
       const data = (await res.json()) as { scenario: Scenario };
       return data.scenario;
     },
-    onMutate: async ({ id, patch }) => {
+    onMutate: async ({ id, patch, skipOptimistic }) => {
+      const seq = (seqByScenarioRef.current[id] ?? 0) + 1;
+      seqByScenarioRef.current[id] = seq;
+
       await queryClient.cancelQueries({ queryKey: scenarioKeys.list() });
       await queryClient.cancelQueries({ queryKey: scenarioKeys.detail(id) });
 
@@ -100,48 +125,43 @@ export function useUpdateScenarioMutation() {
         scenarioKeys.detail(id)
       );
 
-      const applyPatch = (s: Scenario): Scenario => ({
-        ...s,
-        name: patch.name ?? s.name,
-        tag: patch.tag ?? s.tag,
-        description: patch.description ?? s.description,
-        assumptions: patch.assumptions
-          ? { ...s.assumptions, ...patch.assumptions }
-          : s.assumptions,
-        events: patch.events ?? s.events,
-        overrides: patch.overrides ?? s.overrides,
-        updatedAt: new Date().toISOString(),
-        version: s.version + 1,
-      });
+      if (!skipOptimistic) {
+        if (prevList) {
+          queryClient.setQueryData<Scenario[]>(
+            scenarioKeys.list(),
+            prevList.map((s) => (s.id === id ? applyScenarioPatch(s, patch) : s))
+          );
+        }
 
-      if (prevList) {
-        queryClient.setQueryData<Scenario[]>(
-          scenarioKeys.list(),
-          prevList.map((s) => (s.id === id ? applyPatch(s) : s))
-        );
+        if (prevDetail) {
+          queryClient.setQueryData<Scenario>(
+            scenarioKeys.detail(id),
+            applyScenarioPatch(prevDetail, patch)
+          );
+        }
       }
 
-      if (prevDetail) {
-        queryClient.setQueryData<Scenario>(
-          scenarioKeys.detail(id),
-          applyPatch(prevDetail)
-        );
-      }
-
-      return { prevList, prevDetail, id };
+      return { prevList, prevDetail, id, seq };
     },
     onError: (_err, _vars, context) => {
-      if (context?.prevList) {
+      if (!context) return;
+      // Only roll back if no newer local mutation has superseded this one
+      if (seqByScenarioRef.current[context.id] !== context.seq) return;
+      if (context.prevList) {
         queryClient.setQueryData(scenarioKeys.list(), context.prevList);
       }
-      if (context?.prevDetail) {
+      if (context.prevDetail) {
         queryClient.setQueryData(
           scenarioKeys.detail(context.id),
           context.prevDetail
         );
       }
     },
-    onSuccess: (updated) => {
+    onSuccess: (updated, _vars, context) => {
+      if (context && seqByScenarioRef.current[context.id] !== context.seq) {
+        // A newer optimistic edit is already in progress; keep local state intact
+        return;
+      }
       queryClient.setQueryData<Scenario[]>(scenarioKeys.list(), (old) =>
         old
           ? old.map((s) => (s.id === updated.id ? updated : s))

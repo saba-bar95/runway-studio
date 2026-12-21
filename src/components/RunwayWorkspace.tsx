@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { computeProjection } from "@/lib/finance";
+import { scenarioKeys } from "@/lib/queryKeys";
 import {
+  applyScenarioPatch,
   useCommentsQuery,
   useCreateScenarioMutation,
   useDeleteScenarioMutation,
@@ -32,6 +35,7 @@ import type {
 export function RunwayWorkspace() {
   useRealtimeSync();
 
+  const queryClient = useQueryClient();
   const { data: scenarios = [] } = useScenariosQuery();
   const updateScenario = useUpdateScenarioMutation();
   const createScenario = useCreateScenarioMutation();
@@ -61,16 +65,41 @@ export function RunwayWorkspace() {
   const popUndo = useWorkspaceStore((s) => s.popUndo);
   const popRedo = useWorkspaceStore((s) => s.popRedo);
 
-  // Coalesce rapid slider drags into a single undo checkpoint
+  // Coalesce rapid slider drags into a single undo checkpoint and debounced PATCH
   const lastSliderEditRef = useRef<{ key: string; ts: number }>({
     key: "",
     ts: 0,
   });
+  const pendingPatchRef = useRef<{
+    scenarioId: string;
+    assumptions: Partial<Assumptions>;
+  } | null>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flushPendingAssumptionPatch = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    const pending = pendingPatchRef.current;
+    if (!pending) return;
+    pendingPatchRef.current = null;
+    updateScenario.mutate({
+      id: pending.scenarioId,
+      patch: { assumptions: pending.assumptions },
+      skipOptimistic: true,
+    });
+  }, [updateScenario]);
+
+  // Flush any pending debounced edits on unmount
+  useEffect(() => {
+    return () => {
+      flushPendingAssumptionPatch();
+    };
+  }, [flushPendingAssumptionPatch]);
 
   const activeScenario: Scenario | undefined = useMemo(() => {
-    return (
-      scenarios.find((s) => s.id === activeScenarioId) ?? scenarios[0]
-    );
+    return scenarios.find((s) => s.id === activeScenarioId) ?? scenarios[0];
   }, [scenarios, activeScenarioId]);
 
   const compareScenario: Scenario | null = useMemo(() => {
@@ -98,8 +127,23 @@ export function RunwayWorkspace() {
     return () => clearTimeout(t);
   }, [toast, clearToast]);
 
+  const handleSelectScenario = useCallback(
+    (id: string) => {
+      flushPendingAssumptionPatch();
+      setActiveScenarioId(id);
+    },
+    [flushPendingAssumptionPatch, setActiveScenarioId]
+  );
+
   const handleUndo = useCallback(() => {
     if (!activeScenario) return;
+    // Cancel any debounced write before restoring the previous snapshot
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    pendingPatchRef.current = null;
+
     const snap = popUndo(activeScenario);
     if (!snap) return;
     updateScenario.mutate({
@@ -111,6 +155,12 @@ export function RunwayWorkspace() {
 
   const handleRedo = useCallback(() => {
     if (!activeScenario) return;
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    pendingPatchRef.current = null;
+
     const snap = popRedo(activeScenario);
     if (!snap) return;
     updateScenario.mutate({
@@ -173,13 +223,59 @@ export function RunwayWorkspace() {
     }
     lastSliderEditRef.current = { key: String(key), ts: now };
 
+    const partialPatch = { [key]: value } as Partial<Assumptions>;
+
+    // Instant optimistic cache update for 60fps sliders & charts
+    queryClient.setQueryData<Scenario[]>(scenarioKeys.list(), (old) =>
+      old
+        ? old.map((s) =>
+            s.id === activeScenario.id
+              ? applyScenarioPatch(s, { assumptions: partialPatch })
+              : s
+          )
+        : old
+    );
+    queryClient.setQueryData<Scenario>(
+      scenarioKeys.detail(activeScenario.id),
+      (old) =>
+        old ? applyScenarioPatch(old, { assumptions: partialPatch }) : old
+    );
+
+    // Debounce the network PATCH to prevent out-of-order slider race conditions
+    if (
+      pendingPatchRef.current &&
+      pendingPatchRef.current.scenarioId !== activeScenario.id
+    ) {
+      flushPendingAssumptionPatch();
+    }
+
+    pendingPatchRef.current = {
+      scenarioId: activeScenario.id,
+      assumptions: {
+        ...(pendingPatchRef.current?.assumptions ?? {}),
+        ...partialPatch,
+      },
+    };
+
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      flushPendingAssumptionPatch();
+    }, 220);
+  };
+
+  const handleRenameScenario = (name: string) => {
+    flushPendingAssumptionPatch();
     updateScenario.mutate({
       id: activeScenario.id,
-      patch: { assumptions: { [key]: value } },
+      patch: { name },
     });
+    showToast(`Renamed to "${name}"`);
   };
 
   const handleApplySensitivityPair = (growthPct: number, churnPct: number) => {
+    flushPendingAssumptionPatch();
     pushSnapshot(activeScenario);
     updateScenario.mutate({
       id: activeScenario.id,
@@ -194,6 +290,7 @@ export function RunwayWorkspace() {
   };
 
   const handleAddEvent = (event: Omit<ScenarioEvent, "id">) => {
+    flushPendingAssumptionPatch();
     pushSnapshot(activeScenario);
     const nextEvents: ScenarioEvent[] = [
       ...activeScenario.events,
@@ -208,6 +305,7 @@ export function RunwayWorkspace() {
   };
 
   const handleRemoveEvent = (eventId: string) => {
+    flushPendingAssumptionPatch();
     pushSnapshot(activeScenario);
     const nextEvents = activeScenario.events.filter((e) => e.id !== eventId);
     updateScenario.mutate({
@@ -222,6 +320,7 @@ export function RunwayWorkspace() {
     field: "revenue" | "payroll" | "fixedOpex",
     valueUsd: number | undefined
   ) => {
+    flushPendingAssumptionPatch();
     pushSnapshot(activeScenario);
     const nextOverrides: Record<string, MonthOverride> = JSON.parse(
       JSON.stringify(activeScenario.overrides)
@@ -253,15 +352,17 @@ export function RunwayWorkspace() {
   };
 
   const handleClearAllOverrides = () => {
+    flushPendingAssumptionPatch();
     pushSnapshot(activeScenario);
     updateScenario.mutate({
       id: activeScenario.id,
       patch: { overrides: {} },
     });
-    showToast("Cleared all monthly cell overrides");
+    showToast("Cleared all monthly overrides");
   };
 
   const handleCreateScenario = (name: string) => {
+    flushPendingAssumptionPatch();
     createScenario.mutate(
       {
         name,
@@ -284,6 +385,7 @@ export function RunwayWorkspace() {
   };
 
   const handleDuplicate = () => {
+    flushPendingAssumptionPatch();
     duplicateScenario.mutate(activeScenario.id, {
       onSuccess: (created) => {
         setActiveScenarioId(created.id);
@@ -294,6 +396,11 @@ export function RunwayWorkspace() {
 
   const handleDelete = () => {
     if (scenarios.length <= 1) return;
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    pendingPatchRef.current = null;
     const deletedId = activeScenario.id;
     const fallback = scenarios.find((s) => s.id !== deletedId);
     deleteScenario.mutate(deletedId, {
@@ -306,6 +413,7 @@ export function RunwayWorkspace() {
   };
 
   const handleCopyShareLink = async () => {
+    flushPendingAssumptionPatch();
     const shareUrl = `${window.location.origin}/share/${activeScenario.id}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -329,7 +437,7 @@ export function RunwayWorkspace() {
         activeViewers={activeViewers}
         commentCount={comments.length}
         isSaving={updateScenario.isPending}
-        onSelectScenario={setActiveScenarioId}
+        onSelectScenario={handleSelectScenario}
         onSelectCompare={setCompareScenarioId}
         onSelectHorizon={setHorizonMonths}
         onSelectCurrency={setCurrency}
@@ -353,12 +461,12 @@ export function RunwayWorkspace() {
 
         {/* Workspace View Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1 font-mono text-xs">
+          <div className="inline-flex rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs">
             {(
               [
-                ["overview", "01 · Studio Overview"],
-                ["ledger", "02 · Full Ledger Grid"],
-                ["sensitivity", "03 · Sensitivity Matrix"],
+                ["overview", "Overview"],
+                ["ledger", "Cash-Flow Ledger"],
+                ["sensitivity", "Sensitivity Matrix"],
               ] as [WorkspaceTab, string][]
             ).map(([key, label]) => (
               <button
@@ -366,9 +474,9 @@ export function RunwayWorkspace() {
                 type="button"
                 data-testid={`view-tab-${key}`}
                 onClick={() => setActiveTab(key)}
-                className={`rounded-md px-3 py-1.5 transition ${
+                className={`rounded-[3px] px-3 py-1.5 font-medium transition ${
                   activeTab === key
-                    ? "bg-[var(--ink)] text-[var(--surface)] font-medium"
+                    ? "bg-[var(--ink)] text-[var(--surface)]"
                     : "text-[var(--muted)] hover:text-[var(--ink)]"
                 }`}
               >
@@ -377,9 +485,15 @@ export function RunwayWorkspace() {
             ))}
           </div>
 
-          <p className="font-mono text-[11px] text-[var(--muted)]">
-            Shortcuts: <kbd className="rounded border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-[10px]">Ctrl+Z</kbd> Undo ·{" "}
-            <kbd className="rounded border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-[10px]">Ctrl+Shift+Z</kbd> Redo
+          <p className="text-xs text-[var(--muted)]">
+            <kbd className="rounded-[3px] border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 font-mono text-[10px]">
+              Ctrl+Z
+            </kbd>{" "}
+            Undo ·{" "}
+            <kbd className="rounded-[3px] border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 font-mono text-[10px]">
+              Ctrl+Shift+Z
+            </kbd>{" "}
+            Redo
           </p>
         </div>
 
@@ -393,12 +507,13 @@ export function RunwayWorkspace() {
             onClearAllOverrides={handleClearAllOverrides}
           />
         ) : (
-          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[336px_minmax(0,1fr)]">
             <AssumptionsSidebar
               scenario={activeScenario}
               currency={currency}
               horizonMonths={horizonMonths}
               onUpdateAssumption={handleUpdateAssumption}
+              onRenameScenario={handleRenameScenario}
               onAddEvent={handleAddEvent}
               onRemoveEvent={handleRemoveEvent}
             />
@@ -454,7 +569,7 @@ export function RunwayWorkspace() {
         <div
           role="status"
           data-testid="workspace-toast"
-          className="fixed bottom-5 right-5 z-50 rounded-md border border-[var(--ink)] bg-[var(--ink)] px-3.5 py-2 font-mono text-xs text-[var(--surface)] shadow-lg"
+          className="fixed bottom-5 right-5 z-50 rounded-[4px] border border-[var(--ink)] bg-[var(--ink)] px-3.5 py-2 text-xs font-medium text-[var(--surface)] shadow-md"
         >
           {toast}
         </div>

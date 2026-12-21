@@ -15,10 +15,11 @@ import {
   YAxis,
 } from "recharts";
 import { convertFromUsd, formatCurrency } from "@/lib/finance";
-import type {
-  CurrencyCode,
-  MonthProjection,
-  Scenario,
+import {
+  CURRENCY_RATES,
+  type CurrencyCode,
+  type MonthProjection,
+  type Scenario,
 } from "@/types/scenario";
 
 interface ChartsPanelProps {
@@ -36,6 +37,8 @@ export function ChartsPanel({
   compareRows,
   currency,
 }: ChartsPanelProps) {
+  const symbol = CURRENCY_RATES[currency].symbol;
+
   const cashChartData = useMemo(() => {
     return rows.map((row, idx) => {
       const comp = compareRows?.[idx];
@@ -68,32 +71,32 @@ export function ChartsPanel({
   const formatAxis = (val: number) => {
     const abs = Math.abs(val);
     const sign = val < 0 ? "-" : "";
-    if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}M`;
-    if (abs >= 1_000) return `${sign}${Math.round(abs / 1_000)}k`;
-    return `${val}`;
+    if (abs >= 1_000_000) return `${sign}${symbol}${(abs / 1_000_000).toFixed(1)}M`;
+    if (abs >= 1_000) return `${sign}${symbol}${Math.round(abs / 1_000)}k`;
+    return `${sign}${symbol}${val}`;
   };
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       {/* Cash Trajectory Chart */}
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-[0_1px_2px_rgba(22,20,16,0.04)]">
+      <div className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h3 className="font-display text-sm font-bold tracking-tight text-[var(--ink)]">
+            <h3 className="font-display text-base font-medium tracking-[-0.01em] text-[var(--ink)]">
               Cash Balance &amp; Runway Trajectory
             </h3>
             <p className="text-xs text-[var(--muted)]">
-              Ending cash balance ({currency}) with zero-cash runway floor
+              Ending cash balance ({currency}) against zero-cash floor
             </p>
           </div>
-          <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--muted)]">
+          <div className="flex items-center gap-3 text-[11px] text-[var(--muted)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#1c6b5e]" />
+              <span className="h-2 w-2 rounded-full bg-[#0d6e63]" />
               {scenario.name}
             </span>
             {compareScenario && (
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#a93718]" />
+                <span className="h-2 w-2 rounded-full bg-[#b83a1b]" />
                 {compareScenario.name}
               </span>
             )}
@@ -104,46 +107,46 @@ export function ChartsPanel({
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart
               data={cashChartData}
-              margin={{ top: 8, right: 10, left: 2, bottom: 0 }}
+              margin={{ top: 8, right: 10, left: 4, bottom: 0 }}
             >
               <defs>
                 <linearGradient id="cashFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#1c6b5e" stopOpacity={0.22} />
-                  <stop offset="95%" stopColor="#1c6b5e" stopOpacity={0.01} />
+                  <stop offset="5%" stopColor="#0d6e63" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="#0d6e63" stopOpacity={0.01} />
                 </linearGradient>
               </defs>
               <CartesianGrid
                 strokeDasharray="3 3"
-                stroke="rgba(22,20,16,0.08)"
+                stroke="#e4e1d8"
                 vertical={false}
               />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 11, fill: "#625b50" }}
+                tick={{ fontSize: 11, fill: "#5f5e58" }}
                 tickLine={false}
-                axisLine={{ stroke: "rgba(22,20,16,0.12)" }}
+                axisLine={{ stroke: "#e4e1d8" }}
                 minTickGap={22}
               />
               <YAxis
                 tickFormatter={formatAxis}
-                tick={{ fontSize: 11, fill: "#625b50" }}
+                tick={{ fontSize: 11, fill: "#5f5e58" }}
                 tickLine={false}
                 axisLine={false}
-                width={52}
+                width={62}
               />
               <ReferenceLine
                 y={0}
-                stroke="#a93718"
+                stroke="#b83a1b"
                 strokeDasharray="4 4"
                 strokeWidth={1.25}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#fcfaf5",
-                  border: "1px solid rgba(22,20,16,0.16)",
-                  borderRadius: "6px",
+                  backgroundColor: "#ffffff",
+                  border: "1px solid #c9c4b8",
+                  borderRadius: "4px",
                   fontSize: "12px",
-                  fontFamily: "var(--font-plex-mono)",
+                  fontFamily: "var(--font-mono)",
                 }}
                 formatter={(_value, name, item) => {
                   const payload = item?.payload as {
@@ -171,8 +174,9 @@ export function ChartsPanel({
               <Area
                 type="monotone"
                 dataKey="cash"
-                stroke="#1c6b5e"
-                strokeWidth={2.2}
+                baseValue={0}
+                stroke="#0d6e63"
+                strokeWidth={2}
                 fill="url(#cashFill)"
                 isAnimationActive={false}
               />
@@ -180,8 +184,8 @@ export function ChartsPanel({
                 <Area
                   type="monotone"
                   dataKey="compareCash"
-                  stroke="#a93718"
-                  strokeWidth={1.75}
+                  stroke="#b83a1b"
+                  strokeWidth={1.6}
                   strokeDasharray="5 4"
                   fill="none"
                   isAnimationActive={false}
@@ -193,27 +197,27 @@ export function ChartsPanel({
       </div>
 
       {/* Revenue vs Costs & Net Cash Flow */}
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-[0_1px_2px_rgba(22,20,16,0.04)]">
+      <div className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h3 className="font-display text-sm font-bold tracking-tight text-[var(--ink)]">
+            <h3 className="font-display text-base font-medium tracking-[-0.01em] text-[var(--ink)]">
               Revenue, Total Costs &amp; Net Cash Flow
             </h3>
             <p className="text-xs text-[var(--muted)]">
               Monthly operating P&amp;L dynamics ({currency})
             </p>
           </div>
-          <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--muted)]">
+          <div className="flex items-center gap-3 text-[11px] text-[var(--muted)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-sm bg-[#1c6b5e]/75" />
+              <span className="h-2 w-2 rounded-[2px] bg-[#0d6e63]/80" />
               Revenue
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-sm bg-[#161410]/25" />
+              <span className="h-2 w-2 rounded-[2px] bg-[#141413]/25" />
               Costs
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#a93718]" />
+              <span className="h-2 w-2 rounded-full bg-[#b83a1b]" />
               Net Flow
             </span>
           </div>
@@ -223,35 +227,35 @@ export function ChartsPanel({
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart
               data={flowChartData}
-              margin={{ top: 8, right: 10, left: 2, bottom: 0 }}
+              margin={{ top: 8, right: 10, left: 4, bottom: 0 }}
             >
               <CartesianGrid
                 strokeDasharray="3 3"
-                stroke="rgba(22,20,16,0.08)"
+                stroke="#e4e1d8"
                 vertical={false}
               />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 11, fill: "#625b50" }}
+                tick={{ fontSize: 11, fill: "#5f5e58" }}
                 tickLine={false}
-                axisLine={{ stroke: "rgba(22,20,16,0.12)" }}
+                axisLine={{ stroke: "#e4e1d8" }}
                 minTickGap={22}
               />
               <YAxis
                 tickFormatter={formatAxis}
-                tick={{ fontSize: 11, fill: "#625b50" }}
+                tick={{ fontSize: 11, fill: "#5f5e58" }}
                 tickLine={false}
                 axisLine={false}
-                width={52}
+                width={62}
               />
-              <ReferenceLine y={0} stroke="rgba(22,20,16,0.28)" />
+              <ReferenceLine y={0} stroke="#c9c4b8" />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#fcfaf5",
-                  border: "1px solid rgba(22,20,16,0.16)",
-                  borderRadius: "6px",
+                  backgroundColor: "#ffffff",
+                  border: "1px solid #c9c4b8",
+                  borderRadius: "4px",
                   fontSize: "12px",
-                  fontFamily: "var(--font-plex-mono)",
+                  fontFamily: "var(--font-mono)",
                 }}
                 formatter={(_value, name, item) => {
                   const p = item?.payload as {
@@ -279,22 +283,22 @@ export function ChartsPanel({
               />
               <Bar
                 dataKey="revenue"
-                fill="#1c6b5e"
+                fill="#0d6e63"
                 fillOpacity={0.78}
                 radius={[2, 2, 0, 0]}
                 isAnimationActive={false}
               />
               <Bar
                 dataKey="totalCosts"
-                fill="#161410"
-                fillOpacity={0.22}
+                fill="#141413"
+                fillOpacity={0.2}
                 radius={[2, 2, 0, 0]}
                 isAnimationActive={false}
               />
               <Line
                 type="monotone"
                 dataKey="netCashFlow"
-                stroke="#a93718"
+                stroke="#b83a1b"
                 strokeWidth={2}
                 dot={false}
                 isAnimationActive={false}

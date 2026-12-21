@@ -207,6 +207,40 @@ export function computeProjection(
 }
 
 /**
+ * Builds 5 strictly increasing non-negative steps centered near `base` without duplicates.
+ */
+function buildCenteredSteps(base: number, step: number, minVal: number): {
+  steps: number[];
+  activeIndex: number;
+} {
+  const idealStart = base - 2 * step;
+  const start = Math.max(minVal, idealStart);
+  const steps: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    steps.push(round2(start + i * step));
+  }
+  // Find index closest to base (or exact match)
+  let activeIndex = 0;
+  let bestDiff = Infinity;
+  for (let i = 0; i < steps.length; i++) {
+    const diff = Math.abs(steps[i] - base);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      activeIndex = i;
+    }
+  }
+  steps[activeIndex] = round2(base);
+  // Ensure strict ascending order in case base sits right between grid points
+  for (let i = activeIndex - 1; i >= 0; i--) {
+    steps[i] = round2(Math.max(minVal, steps[i + 1] - step));
+  }
+  for (let i = activeIndex + 1; i < 5; i++) {
+    steps[i] = round2(steps[i - 1] + step);
+  }
+  return { steps, activeIndex };
+}
+
+/**
  * Generates a 5x5 Growth vs. Churn sensitivity matrix centered on the scenario's assumptions.
  */
 export function computeSensitivityMatrix(
@@ -215,16 +249,17 @@ export function computeSensitivityMatrix(
 ): {
   growthSteps: number[];
   churnSteps: number[];
+  activeGrowthIdx: number;
+  activeChurnIdx: number;
   cells: SensitivityCell[][];
 } {
   const baseGrowth = scenario.assumptions.monthlyGrowthPct;
   const baseChurn = scenario.assumptions.monthlyChurnPct;
 
-  const growthOffsets = [-4, -2, 0, 2, 4];
-  const churnOffsets = [-2, -1, 0, 1, 2];
-
-  const growthSteps = growthOffsets.map((d) => round2(Math.max(0, baseGrowth + d)));
-  const churnSteps = churnOffsets.map((d) => round2(Math.max(0, baseChurn + d)));
+  const { steps: growthSteps, activeIndex: activeGrowthIdx } =
+    buildCenteredSteps(baseGrowth, 2, -10);
+  const { steps: churnSteps, activeIndex: activeChurnIdx } =
+    buildCenteredSteps(baseChurn, 1, 0);
 
   const cells: SensitivityCell[][] = growthSteps.map((growthPct) =>
     churnSteps.map((churnPct) => {
@@ -246,7 +281,13 @@ export function computeSensitivityMatrix(
     })
   );
 
-  return { growthSteps, churnSteps, cells };
+  return {
+    growthSteps,
+    churnSteps,
+    activeGrowthIdx,
+    activeChurnIdx,
+    cells,
+  };
 }
 
 export function convertFromUsd(amountUsd: number, currency: CurrencyCode): number {

@@ -158,6 +158,21 @@ describe("computeSensitivityMatrix", () => {
       matrix.cells[0][4].endingCash
     );
   });
+
+  it("never produces duplicate steps when churn or growth is near zero", () => {
+    const lowChurn = makeScenario({
+      assumptions: {
+        ...createSeedData().scenarios[0].assumptions,
+        monthlyChurnPct: 0.4,
+        monthlyGrowthPct: 0.5,
+      },
+    });
+    const matrix = computeSensitivityMatrix(lowChurn, 24);
+    expect(new Set(matrix.churnSteps).size).toBe(5);
+    expect(new Set(matrix.growthSteps).size).toBe(5);
+    expect(matrix.churnSteps[matrix.activeChurnIdx]).toBe(0.4);
+    expect(matrix.growthSteps[matrix.activeGrowthIdx]).toBe(0.5);
+  });
 });
 
 describe("formatting and CSV export", () => {
