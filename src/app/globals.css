@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #f3eee4;
+  --surface: #fcfaf5;
+  --card: #ffffff;
+  --ink: #161410;
+  --muted: #625b50;
+  --border: rgba(22, 20, 16, 0.12);
+  --border-strong: rgba(22, 20, 16, 0.22);
+  --copper: #a93718;
+  --copper-soft: rgba(169, 55, 24, 0.1);
+  --verdigris: #1c6b5e;
+  --verdigris-soft: rgba(28, 107, 94, 0.11);
+  --amber: #b46a0e;
+}
+
+@theme inline {
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-space), var(--font-jakarta), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html,
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle range slider styling matching editorial palette */
+input[type="range"].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(22, 20, 16, 0.14);
+  outline: none;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  border: 2px solid var(--card);
+  box-shadow: 0 1px 3px rgba(22, 20, 16, 0.28);
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  background: var(--copper);
+}
+
+input[type="range"].studio-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  border: 2px solid var(--card);
+  box-shadow: 0 1px 3px rgba(22, 20, 16, 0.28);
+  cursor: pointer;
+}
