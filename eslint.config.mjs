@@ -13,6 +13,9 @@ const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
     ignores: [".next/**", "out/**", "playwright-report/**", "test-results/**"],
+    rules: {
+      "@next/next/no-page-custom-font": "off",
+    },
   },
 ];
 
