@@ -10,6 +10,7 @@ import { KpiStrip } from "@/components/KpiStrip";
 import { ChartsPanel } from "@/components/ChartsPanel";
 import { ProjectionGrid } from "@/components/ProjectionGrid";
 import { SensitivityMatrix } from "@/components/SensitivityMatrix";
+import { InsightsPanel } from "@/components/InsightsPanel";
 import { CURRENCY_RATES, type CurrencyCode } from "@/types/scenario";
 
 export function SharedBoardView({ scenarioId }: { scenarioId: string }) {
@@ -113,9 +114,18 @@ export function SharedBoardView({ scenarioId }: { scenarioId: string }) {
           currency={currency}
         />
 
+        <InsightsPanel
+          scenario={scenario}
+          projection={projection}
+          horizonMonths={horizonMonths}
+          currency={currency}
+          readOnly
+        />
+
         <ChartsPanel
           scenario={scenario}
           rows={projection.rows}
+          summary={projection.summary}
           currency={currency}
         />
 

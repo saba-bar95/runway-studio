@@ -25,11 +25,15 @@ import { ChartsPanel } from "@/components/ChartsPanel";
 import { ProjectionGrid } from "@/components/ProjectionGrid";
 import { SensitivityMatrix } from "@/components/SensitivityMatrix";
 import { CommentsDrawer } from "@/components/CommentsDrawer";
+import { InsightsPanel } from "@/components/InsightsPanel";
+import { HowItWorksModal } from "@/components/HowItWorksModal";
+import { ScenarioComparisonTable } from "@/components/ScenarioComparisonTable";
 import type {
   Assumptions,
   MonthOverride,
   Scenario,
   ScenarioEvent,
+  UpdateScenarioInput,
 } from "@/types/scenario";
 
 export function RunwayWorkspace() {
@@ -48,6 +52,7 @@ export function RunwayWorkspace() {
   const currency = useWorkspaceStore((s) => s.currency);
   const activeTab = useWorkspaceStore((s) => s.activeTab);
   const commentsOpen = useWorkspaceStore((s) => s.commentsOpen);
+  const howItWorksOpen = useWorkspaceStore((s) => s.howItWorksOpen);
   const realtimeConnected = useWorkspaceStore((s) => s.realtimeConnected);
   const activeViewers = useWorkspaceStore((s) => s.activeViewers);
   const toast = useWorkspaceStore((s) => s.toast);
@@ -59,6 +64,7 @@ export function RunwayWorkspace() {
   const setCurrency = useWorkspaceStore((s) => s.setCurrency);
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
   const setCommentsOpen = useWorkspaceStore((s) => s.setCommentsOpen);
+  const setHowItWorksOpen = useWorkspaceStore((s) => s.setHowItWorksOpen);
   const showToast = useWorkspaceStore((s) => s.showToast);
   const clearToast = useWorkspaceStore((s) => s.clearToast);
   const pushSnapshot = useWorkspaceStore((s) => s.pushSnapshot);
@@ -274,6 +280,19 @@ export function RunwayWorkspace() {
     showToast(`Renamed to "${name}"`);
   };
 
+  const handleApplyInsightPatch = (
+    patch: UpdateScenarioInput,
+    toastMsg: string
+  ) => {
+    flushPendingAssumptionPatch();
+    pushSnapshot(activeScenario);
+    updateScenario.mutate({
+      id: activeScenario.id,
+      patch,
+    });
+    showToast(toastMsg);
+  };
+
   const handleApplySensitivityPair = (growthPct: number, churnPct: number) => {
     flushPendingAssumptionPatch();
     pushSnapshot(activeScenario);
@@ -447,6 +466,7 @@ export function RunwayWorkspace() {
         onDelete={handleDelete}
         onCreateNew={handleCreateScenario}
         onOpenComments={() => setCommentsOpen(true)}
+        onOpenHowItWorks={() => setHowItWorksOpen(true)}
         onCopyShareLink={handleCopyShareLink}
       />
 
@@ -459,6 +479,14 @@ export function RunwayWorkspace() {
           currency={currency}
         />
 
+        <InsightsPanel
+          scenario={activeScenario}
+          projection={projection}
+          horizonMonths={horizonMonths}
+          currency={currency}
+          onApplyPatch={handleApplyInsightPatch}
+        />
+
         {/* Workspace View Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs">
@@ -467,6 +495,7 @@ export function RunwayWorkspace() {
                 ["overview", "Overview"],
                 ["ledger", "Cash-Flow Ledger"],
                 ["sensitivity", "Sensitivity Matrix"],
+                ["compare", "Compare All"],
               ] as [WorkspaceTab, string][]
             ).map(([key, label]) => (
               <button
@@ -506,6 +535,16 @@ export function RunwayWorkspace() {
             onOverrideCell={handleOverrideCell}
             onClearAllOverrides={handleClearAllOverrides}
           />
+        ) : activeTab === "compare" ? (
+          <ScenarioComparisonTable
+            scenarios={scenarios}
+            activeScenarioId={activeScenario.id}
+            compareScenarioId={compareScenario?.id ?? null}
+            horizonMonths={horizonMonths}
+            currency={currency}
+            onSelectActive={handleSelectScenario}
+            onSelectCompare={setCompareScenarioId}
+          />
         ) : (
           <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[336px_minmax(0,1fr)]">
             <AssumptionsSidebar
@@ -524,6 +563,7 @@ export function RunwayWorkspace() {
                   <ChartsPanel
                     scenario={activeScenario}
                     rows={projection.rows}
+                    summary={projection.summary}
                     compareScenario={compareScenario}
                     compareRows={compareProjection?.rows ?? null}
                     currency={currency}
@@ -547,6 +587,7 @@ export function RunwayWorkspace() {
                   <ChartsPanel
                     scenario={activeScenario}
                     rows={projection.rows}
+                    summary={projection.summary}
                     compareScenario={compareScenario}
                     compareRows={compareProjection?.rows ?? null}
                     currency={currency}
@@ -563,6 +604,11 @@ export function RunwayWorkspace() {
         scenarioName={activeScenario.name}
         open={commentsOpen}
         onClose={() => setCommentsOpen(false)}
+      />
+
+      <HowItWorksModal
+        open={howItWorksOpen}
+        onClose={() => setHowItWorksOpen(false)}
       />
 
       {toast && (

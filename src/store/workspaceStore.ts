@@ -20,7 +20,7 @@ interface HistoryBucket {
   future: ScenarioSnapshot[];
 }
 
-export type WorkspaceTab = "overview" | "ledger" | "sensitivity";
+export type WorkspaceTab = "overview" | "ledger" | "sensitivity" | "compare";
 
 interface WorkspaceState {
   activeScenarioId: string;
@@ -29,6 +29,7 @@ interface WorkspaceState {
   currency: CurrencyCode;
   activeTab: WorkspaceTab;
   commentsOpen: boolean;
+  howItWorksOpen: boolean;
   realtimeConnected: boolean;
   activeViewers: number;
   toast: string | null;
@@ -40,6 +41,7 @@ interface WorkspaceState {
   setCurrency: (currency: CurrencyCode) => void;
   setActiveTab: (tab: WorkspaceTab) => void;
   setCommentsOpen: (open: boolean) => void;
+  setHowItWorksOpen: (open: boolean) => void;
   setRealtimeStatus: (connected: boolean, activeViewers: number) => void;
   showToast: (message: string) => void;
   clearToast: () => void;
@@ -68,6 +70,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   currency: "USD",
   activeTab: "overview",
   commentsOpen: false,
+  howItWorksOpen: false,
   realtimeConnected: false,
   activeViewers: 1,
   toast: null,
@@ -79,6 +82,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setCurrency: (currency) => set({ currency }),
   setActiveTab: (activeTab) => set({ activeTab }),
   setCommentsOpen: (commentsOpen) => set({ commentsOpen }),
+  setHowItWorksOpen: (howItWorksOpen) => set({ howItWorksOpen }),
   setRealtimeStatus: (realtimeConnected, activeViewers) =>
     set({ realtimeConnected, activeViewers }),
   showToast: (toast) => set({ toast }),

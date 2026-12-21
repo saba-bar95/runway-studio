@@ -14,6 +14,31 @@ test.describe("Runway Studio workspace E2E", () => {
     await expect(page.getByTestId("kpi-ending-cash")).toBeVisible();
     await expect(page.getByTestId("cell-1-revenue")).toBeVisible();
 
+    // Verify How It Works modal opens and closes on Escape
+    await page.getByTestId("how-it-works-btn").click();
+    await expect(page.getByTestId("how-it-works-modal")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("how-it-works-modal")).not.toBeVisible();
+
+    // Verify KPI formula tooltip
+    await page.getByTestId("kpi-info-runway").click();
+    await expect(
+      page.getByText(/linearly interpolated within the cash-out month/i)
+    ).toBeVisible();
+
+    // Verify Insights Panel + 1-click stress-test + Undo
+    await expect(page.getByTestId("insights-panel")).toBeVisible();
+    await page.getByTestId("stress-opex-btn").click();
+    await expect(page.getByTestId("workspace-toast")).toContainText(
+      "Simulated OpEx"
+    );
+    await page.getByTestId("undo-btn").click();
+
+    // Open Compare All board summary table
+    await page.getByTestId("view-tab-compare").click();
+    await expect(page.getByTestId("scenario-comparison-table")).toBeVisible();
+    await page.getByTestId("view-tab-overview").click();
+
     // Switch currency to GEL and back to USD
     await page.getByTestId("currency-GEL").click();
     await expect(page.getByTestId("kpi-ending-cash")).toContainText("₾");

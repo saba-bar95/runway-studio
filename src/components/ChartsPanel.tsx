@@ -20,24 +20,87 @@ import {
   type CurrencyCode,
   type MonthProjection,
   type Scenario,
+  type ScenarioSummary,
 } from "@/types/scenario";
 
 interface ChartsPanelProps {
   scenario: Scenario;
   rows: MonthProjection[];
+  summary?: ScenarioSummary;
   compareScenario?: Scenario | null;
   compareRows?: MonthProjection[] | null;
   currency: CurrencyCode;
 }
 
+interface ChartMilestone {
+  xLabel: string;
+  label: string;
+  color: string;
+  dashed: boolean;
+}
+
 export function ChartsPanel({
   scenario,
   rows,
+  summary,
   compareScenario,
   compareRows,
   currency,
 }: ChartsPanelProps) {
   const symbol = CURRENCY_RATES[currency].symbol;
+
+  const milestones = useMemo<ChartMilestone[]>(() => {
+    const validLabels = new Set(rows.map((r) => r.label));
+    const seenX = new Set<string>();
+    const list: ChartMilestone[] = [];
+
+    // 1. Funding events first
+    for (const ev of scenario.events) {
+      if (ev.type !== "funding") continue;
+      const row = rows[ev.monthIndex - 1];
+      if (!row || !validLabels.has(row.label) || seenX.has(row.label)) continue;
+      seenX.add(row.label);
+      list.push({
+        xLabel: row.label,
+        label: ev.label.slice(0, 14),
+        color: "#0d6e63",
+        dashed: false,
+      });
+    }
+
+    // 2. Operating break-even
+    if (
+      summary?.breakEvenMonthLabel &&
+      validLabels.has(summary.breakEvenMonthLabel) &&
+      !seenX.has(summary.breakEvenMonthLabel)
+    ) {
+      seenX.add(summary.breakEvenMonthLabel);
+      list.push({
+        xLabel: summary.breakEvenMonthLabel,
+        label: "Break-even",
+        color: "#0d6e63",
+        dashed: true,
+      });
+    }
+
+    // 3. Up to 2 other planned events
+    let otherCount = 0;
+    for (const ev of scenario.events) {
+      if (ev.type === "funding" || otherCount >= 2) continue;
+      const row = rows[ev.monthIndex - 1];
+      if (!row || !validLabels.has(row.label) || seenX.has(row.label)) continue;
+      seenX.add(row.label);
+      otherCount += 1;
+      list.push({
+        xLabel: row.label,
+        label: ev.label.slice(0, 14),
+        color: "#5f5e58",
+        dashed: true,
+      });
+    }
+
+    return list.slice(0, 4);
+  }, [rows, scenario.events, summary?.breakEvenMonthLabel]);
 
   const cashChartData = useMemo(() => {
     return rows.map((row, idx) => {
@@ -140,6 +203,22 @@ export function ChartsPanel({
                 strokeDasharray="4 4"
                 strokeWidth={1.25}
               />
+              {milestones.map((m) => (
+                <ReferenceLine
+                  key={m.xLabel}
+                  x={m.xLabel}
+                  stroke={m.color}
+                  strokeDasharray={m.dashed ? "3 3" : undefined}
+                  strokeWidth={1.2}
+                  label={{
+                    value: m.label,
+                    position: "insideTopRight",
+                    fill: m.color,
+                    fontSize: 10,
+                    fontFamily: "var(--font-mono)",
+                  }}
+                />
+              ))}
               <Tooltip
                 contentStyle={{
                   backgroundColor: "#ffffff",

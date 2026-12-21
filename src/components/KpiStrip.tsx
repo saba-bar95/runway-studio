@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { Info } from "lucide-react";
 import { formatCurrency, formatRunway } from "@/lib/finance";
 import type { CurrencyCode, ScenarioSummary } from "@/types/scenario";
 
@@ -9,6 +11,46 @@ interface KpiStripProps {
   compareName?: string | null;
   horizonMonths: number;
   currency: CurrencyCode;
+}
+
+function MetricInfo({
+  testId,
+  formula,
+}: {
+  testId: string;
+  formula: string;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const open = hovered || pinned;
+
+  return (
+    <span
+      className="relative inline-flex items-center"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <button
+        type="button"
+        data-testid={testId}
+        aria-label="Show formula"
+        aria-expanded={open}
+        onClick={() => setPinned((v) => !v)}
+        onBlur={() => setPinned(false)}
+        className="rounded-[2px] p-0.5 text-[var(--muted)]/75 hover:text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--ink)]"
+      >
+        <Info className="h-[13px] w-[13px]" />
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          className="absolute top-full left-0 z-20 mt-1.5 w-56 rounded-[4px] border border-[var(--ink)] bg-[var(--ink)] px-2.5 py-2 text-[11px] font-normal normal-case leading-snug tracking-normal text-[var(--surface)] shadow-md"
+        >
+          {formula}
+        </span>
+      )}
+    </span>
+  );
 }
 
 export function KpiStrip({
@@ -44,8 +86,12 @@ export function KpiStrip({
         className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4"
       >
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
             Cash Runway
+            <MetricInfo
+              testId="kpi-info-runway"
+              formula="Months until ending cash crosses $0 (linearly interpolated within the cash-out month)."
+            />
           </span>
           <span
             className={`inline-block h-2 w-2 rounded-full ${
@@ -80,8 +126,12 @@ export function KpiStrip({
         data-testid="kpi-ending-cash"
         className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4"
       >
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
           Ending Cash ({horizonMonths}m)
+          <MetricInfo
+            testId="kpi-info-cash"
+            formula="Starting Cash + cumulative Net Cash Flow (Gross Profit − OpEx ± one-off funding/CapEx)."
+          />
         </span>
         <p
           className={`mt-2 font-mono text-2xl font-semibold tracking-tight tabular ${
@@ -114,8 +164,12 @@ export function KpiStrip({
         data-testid="kpi-ending-arr"
         className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4"
       >
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
           Run-Rate ARR ({horizonMonths}m)
+          <MetricInfo
+            testId="kpi-info-arr"
+            formula="Final month recurring revenue × 12, compounding monthly growth minus churn."
+          />
         </span>
         <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-[var(--ink)] tabular">
           {formatCurrency(summary.endingArr, currency, true)}
@@ -144,8 +198,12 @@ export function KpiStrip({
         data-testid="kpi-breakeven"
         className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4"
       >
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
           Operating Break-Even
+          <MetricInfo
+            testId="kpi-info-breakeven"
+            formula="First month where Gross Profit ≥ Total OpEx (excluding one-off funding/CapEx)."
+          />
         </span>
         <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-[var(--ink)] tabular">
           {summary.breakEvenMonth ? `Mo ${summary.breakEvenMonth}` : "Beyond"}
@@ -162,8 +220,12 @@ export function KpiStrip({
         data-testid="kpi-burn"
         className="rounded-[4px] border border-[var(--border)] bg-[var(--card)] p-4"
       >
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
           Peak Monthly Burn
+          <MetricInfo
+            testId="kpi-info-burn"
+            formula="Largest monthly operating deficit. Burn Multiple = Total Net Burn ÷ Net New ARR."
+          />
         </span>
         <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-[var(--ink)] tabular">
           {summary.peakMonthlyBurn > 0

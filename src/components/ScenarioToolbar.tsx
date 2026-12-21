@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Copy,
   ExternalLink,
+  HelpCircle,
   MessageSquare,
   Plus,
   Redo2,
@@ -41,6 +42,7 @@ interface ScenarioToolbarProps {
   onDelete: () => void;
   onCreateNew: (name: string) => void;
   onOpenComments: () => void;
+  onOpenHowItWorks: () => void;
   onCopyShareLink: () => void;
 }
 
@@ -66,6 +68,7 @@ export function ScenarioToolbar({
   onDelete,
   onCreateNew,
   onOpenComments,
+  onOpenHowItWorks,
   onCopyShareLink,
 }: ScenarioToolbarProps) {
   const [creating, setCreating] = useState(false);
@@ -154,6 +157,17 @@ export function ScenarioToolbar({
                 <span className="hidden sm:inline">Redo</span>
               </button>
             </div>
+
+            {/* How It Works Guide */}
+            <button
+              type="button"
+              data-testid="how-it-works-btn"
+              onClick={onOpenHowItWorks}
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--border-strong)] hover:bg-[var(--paper)]"
+            >
+              <HelpCircle className="h-3.5 w-3.5 text-[var(--muted)]" />
+              <span className="hidden sm:inline">How it works</span>
+            </button>
 
             {/* Notes Drawer Toggle */}
             <button
